@@ -1,0 +1,96 @@
+{
+ "effects": {
+  "fade": {
+   "unit": 28.0,
+   "min_n": 1
+  },
+  "smooth": {
+   "unit": 28.0,
+   "min_n": 1
+  },
+  "both": {
+   "unit": 1.0,
+   "min_n": 1
+  },
+  "l2": {
+   "unit": 1.0,
+   "min_n": 1
+  },
+  "blue": {
+   "unit": 1.0,
+   "min_n": 1
+  },
+  "alt": {
+   "unit": 1.0,
+   "min_n": 2
+  },
+  "l1": {
+   "unit": 1.0,
+   "min_n": 1
+  },
+  "orange": {
+   "unit": 1.0,
+   "min_n": 1
+  },
+  "b2": {
+   "unit": 1.0,
+   "min_n": 1
+  },
+  "b1": {
+   "unit": 1.0,
+   "min_n": 1
+  },
+  "off": {
+   "unit": 1.0,
+   "min_n": 1
+  },
+  "on": {
+   "unit": 1.0,
+   "min_n": 1
+  },
+  "flash": {
+   "unit": 0.6,
+   "min_n": 1
+  },
+  "strobe": {
+   "unit": 14.93,
+   "min_n": 1
+  },
+  "bright_up": {
+   "unit": 1.0,
+   "min_n": 1
+  },
+  "bright_down": {
+   "unit": 1.0,
+   "min_n": 1
+  }
+ },
+ "lanes": {
+  "highlight": [
+   {
+    "fx": "alt",
+    "start": 0.0,
+    "unit": 1.0,
+    "n": 30,
+    "end": 1.0,
+    "note": "하이라이트: G 묶음과 B 묶음을 1초마다 번갈아 켬 (30초)"
+   }
+  ],
+  "ambient": [
+   {
+    "fx": "fade",
+    "start": 0.0,
+    "unit": 28.0,
+    "n": 1,
+    "end": 28.0,
+    "note": "앰비언트: 서서히 교차를 28초마다 어둠에서 다시 걸기"
+   }
+  ]
+ },
+ "back_to_ambient": true,
+ "tag": {
+  "auto": false,
+  "url": "ws://localhost:8767",
+  "min_rssi": null
+ }
+}

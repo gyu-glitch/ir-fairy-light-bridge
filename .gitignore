@@ -1,0 +1,19 @@
+# 공개 저장소에는 송출에 필요한 것만
+.pio/
+__pycache__/
+*.pyc
+build/
+dist/
+
+# 영상·현장 도면·사진·배포 묶음은 올리지 않음
+pc/video/
+현장설치/
+배포/
+*.png
+*.mp4
+*.zip
+
+# 예전 판·백업
+pc/timelines.json
+pc/ir_codes_learned_raw_*.json
+pc/show_backup*.json
