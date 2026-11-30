@@ -27,18 +27,29 @@ def check(name, ok):
 
 
 import ir_bridge_app as A
-check('리모컨 버튼 전부가 효과 블럭에 있음 (똑같은 버튼은 합침)', (set(E.FX) - {'alt'}) | set(E.SAME_AS) == {a[0] for a in A.ACTIONS} and not set(E.FX) & set(E.SAME_AS))
-# 교차 점멸 = G 묶음만 / B 묶음만 번갈아
-st = E.compile_lane([{'fx': 'alt', 'start': 0.0, 'unit': 1.0, 'n': 4, 'end': 1.0}], 'ambient')
-check('교차 점멸 4번 = 켜기 + G, B, G, B (1초 간격)', [s[:2] for s in st['steps']] == [[0.0, 'on'], [0.3, 'l2'], [1.0, 'blue'], [2.0, 'l2'], [3.0, 'blue']])
-check('교차 점멸 미리보기 밝기 G -> B -> 끝나면 마지막 그대로', [E.lane_levels([{'fx': 'alt', 'start': 0.0, 'unit': 1.0, 'n': 4}], t) for t in (0.5, 1.5, 3.5, 9.0)] == [(1, 0), (0, 1), (0, 1), (0, 1)])
+check('리모컨 버튼 전부가 효과 블럭에 있음 (똑같은 버튼은 합침)', set(E.FX) | set(E.SAME_AS) == {a[0] for a in A.ACTIONS} and not set(E.FX) & set(E.SAME_AS))
+# 프리셋: 1 페이드(앰비언트), 2 교차점멸(하이라이트), 3~ 옵션. 신호는 한 번만
+check('프리셋 1 = 페이드(앰비언트), 2 = 교차점멸(하이라이트), 나머지 옵션',
+      E.PRESETS[0][:3] == ('fade', '페이드', '앰비언트') and E.PRESETS[1][:3] == ('flash', '교차점멸', '하이라이트')
+      and all(p[2] == '옵션' for p in E.PRESETS[2:]) and all(p[0] in E.FX for p in E.PRESETS))
 d = E.default_show()['lanes']
-check('기본: 하이라이트 = 교차 점멸, 앰비언트 = 서서히 교차', [b['fx'] for b in d['highlight']] == ['alt'] and [b['fx'] for b in d['ambient']] == ['fade'])
+check('기본: 하이라이트 = 교차점멸, 앰비언트 = 페이드', E.lane_preset(d['highlight']) == 'flash' and E.lane_preset(d['ambient']) == 'fade')
 had = E.HAS_VIDEO
 E.HAS_VIDEO = False
 st = E.compile_lane(d['highlight'], 'highlight')
-check('영상 없으면 하이라이트 길이 = 블럭 끝 (30초), 영상 안 붙음', abs(st['length'] - 30.0) < 1e-6 and 'video' not in st)
+check('하이라이트 교차점멸 = 켜기 + FLASH 한 번, 30초 동안 (영상 없으면 영상 안 붙음)',
+      [s[:2] for s in st['steps']] == [[0.0, 'on'], [0.3, 'flash']] and abs(st['length'] - 30.0) < 1e-6 and 'video' not in st)
 E.HAS_VIDEO = had
+st = E.compile_lane(d['ambient'], 'ambient')
+check('앰비언트 페이드 = 켜기 + FADE 한 번만, 되풀이 안 함 (점멸기가 계속함)',
+      [s[:2] for s in st['steps']] == [[0.0, 'on'], [0.3, 'fade']] and not st['loop'] and st['length'] <= 1.0)
+for k, *_ in E.PRESETS:
+    for lane in ('highlight', 'ambient'):
+        st = E.compile_lane(E.preset_lane(k, lane), lane)
+        sends = [s[1] for s in st['steps'] if s[1] != 'on']
+        if sends != [k]:
+            check('프리셋 %s (%s) 는 신호 한 번' % (k, lane), False)
+check('모든 프리셋은 어느 줄에서든 신호 한 번', not any('신호 한 번' in f for f in fails))
 st = E.compile_lane([{'fx': 'bright_down', 'start': 1.0, 'unit': 1.0, 'n': 3}], 'ambient')
 check('밝기 - 3번 = 클립 시간마다 누름', [s[:2] for s in st['steps']] == [[0.7, 'on'], [1.0, 'bright_down'], [2.0, 'bright_down'], [3.0, 'bright_down']])
 st = E.compile_lane([{'fx': 'on', 'start': 0.0, 'unit': 1.0, 'n': 1}, {'fx': 'flash', 'start': 1.0, 'unit': 1.0, 'n': 2}], 'ambient')
@@ -52,7 +63,7 @@ if E.HAS_VIDEO:
 st = E.compile_lane([{'fx': 'l1', 'start': 2.0, 'unit': 1.0, 'n': 3}, {'fx': 'off', 'start': 5.0, 'unit': 1.0, 'n': 2},
                      {'fx': 'both', 'start': 7.0, 'unit': 1.0, 'n': 1}], 'ambient')
 check('끔 뒤 블럭 앞에는 켜기가 0.3초 앞서 들어감', [s[:2] for s in st['steps']] == [[1.7, 'on'], [2.0, 'l1'], [5.0, 'off'], [6.7, 'on'], [7.0, 'both']])
-check('앰비언트는 되풀이, 길이 = 마지막 블럭 끝', st['loop'] and abs(st['length'] - 8.0) < 1e-6)
+check('앰비언트는 되풀이 안 함, 마지막 신호 보내면 끝', not st['loop'] and abs(st['length'] - 7.5) < 1e-6)
 
 app = QtWidgets.QApplication([])
 w = E.Editor()
@@ -61,9 +72,26 @@ w.show()
 for _ in range(20):
     app.processEvents()
 tl = w.tl
-check('처음엔 기본 두 블럭 (교차 점멸 / 서서히 교차)', [b['fx'] for b in w.show_data['lanes']['highlight']] == ['alt'] and [b['fx'] for b in w.show_data['lanes']['ambient']] == ['fade'])
+check('처음엔 기본 (하이라이트 교차점멸 / 앰비언트 페이드), 고르기 칸도 같음',
+      w.role_box['highlight'].currentData() == 'flash' and w.role_box['ambient'].currentData() == 'fade')
+sent = []
+w.bridge.ser = object()
+w.remote.send_action = lambda k, quiet=False: sent.append(k) or True
+w.preset_btns['strobe'].click()
+for _ in range(40):
+    app.processEvents()
+    QTest.qWait(10)
+check('프리셋 4 단추 = 켜기 + STROBE 한 번', sent == ['on', 'strobe'])
+w.use_preset('highlight', 'both')
+check('하이라이트로 프리셋 5 고르면 그 줄이 전체 켜기 하나로', E.lane_preset(w.show_data['lanes']['highlight']) == 'both'
+      and w.role_box['highlight'].currentData() == 'both')
+w.undo()
+check('되돌리면 교차점멸로', w.role_box['highlight'].currentData() == 'flash')
+w.bridge.ser = None
 for k in w.show_data['lanes']:
     w.show_data['lanes'][k].clear()
+w.edited()
+check('직접 고친 줄이면 고르기 칸 = 직접 고친 타임라인', w.role_box['ambient'].currentData() is None)
 b1 = tl.place('highlight', 3.04, 'fade')
 check('놓은 블럭 = 기본 클립 시간 x 최소 반복', b1['unit'] == 28.0 and b1['end'] == 28.0 and b1['n'] == 1 and abs(b1['start'] - 3.04) < 1e-6)
 b2 = tl.place('highlight', 10.0, 'both')

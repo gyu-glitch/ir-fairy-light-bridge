@@ -27,7 +27,7 @@ import uistyle
 HERE = os.path.dirname(os.path.abspath(__import__('sys').executable if getattr(__import__('sys'), 'frozen', False) else __file__))  # exe 로 묶으면 exe 옆
 SHOW_PATH = os.path.join(HERE, 'show.json')
 MIME = 'application/x-ir-block'
-LANES = [('highlight', '하이라이트'), ('ambient', '앰비언트 (되풀이)')]
+LANES = [('highlight', '하이라이트'), ('ambient', '앰비언트')]
 
 # 리모컨 효과. 11/26 오후 지금 배선(초록 선 뺀 뒤)에서 카메라로 버튼마다 잰 결과로 씀
 #   묶음 두 개: 'G 묶음' (G 버튼으로 켜지는 전구), 'B 묶음' (B 버튼으로 켜지는 전구). R 은 아무것도 안 켬
@@ -41,7 +41,7 @@ LANES = [('highlight', '하이라이트'), ('ambient', '앰비언트 (되풀이)
 #   정지 색은 누르면 그 상태로 머묾 -> 한 단위 1초
 EFFECTS = [
     # 버튼, 이름, 리모컨 버튼, 색, 설명, 클립 시간, 최소 반복
-    ('fade', '서서히 교차', 'FADE', '#a0703a',
+    ('fade', '페이드', 'FADE', '#a0703a',
      '누르면 바로 어두워짐 -> G 서서히 켜짐 -> G 만 -> B 서서히 켜져 양쪽 -> G 서서히 꺼짐 -> B 만 -> B 서서히 꺼져 어둠 (28초).\n'
      '반복하면 어둠에서 다시 누름. 블럭은 끊는 곳(G 다 켜짐 4.7 / 양쪽 14.7 / B 만 17.6 / 어둠 28초)에서만 끝남', 28.0, 1),
     ('smooth', '느린 교차', 'SMOOTH', '#86684a',
@@ -51,17 +51,13 @@ EFFECTS = [
     ('l2', 'G 묶음만', 'G · 노랑', '#3f8f60', 'G 묶음만 켜짐. 노랑 버튼도 똑같음 (11/26 카메라)', 1.0, 1),
     ('blue', 'B 묶음만', 'B · 남색 · 보라 · 자주 · 분홍', '#b59a4e',
      'B 묶음만 켜짐. 남색·보라·자주·분홍 버튼도 똑같음 (11/26 카메라)', 1.0, 1),
-    ('alt', '교차 점멸', 'G↔B 번갈아', '#3f6f9f',
-     'G 묶음만 -> B 묶음만 -> G 묶음만 ... 을 클립 시간마다 번갈아 켬 (G 부터).\n'
-     '클립 시간 = 바뀌는 간격, 반복 = 바뀌는 횟수. 정지 색끼리 바꾸는 것이라 바뀔 때마다 아주 짧은 꺼짐이 있지만 '
-     '좌우가 바뀌는 순간이라 묻힘 (11/25 카메라). 0.3초 간격까지 따라옴', 1.0, 2),
     ('l1', '전체 어둠', 'R', '#6b2a24', '아무것도 안 켜짐 = 어둠 (전원은 켜진 채라 다음 색 버튼이 바로 먹음, 11/26 카메라)', 1.0, 1),
     ('orange', 'G 은은히', '주황', '#c4692c', 'G 묶음 약하게 (G 의 약 4할, 11/26 카메라)', 1.0, 1),
     ('b2', 'G 희미하게', '빨강 줄 3째', '#c45a2e', 'G 묶음 더 약하게 (G 의 약 2할, 11/26 카메라)', 1.0, 1),
     ('b1', 'G 아주 희미', '빨강 줄 2째', '#a8402f', 'G 묶음 아주 약하게 (G 의 1할 안, 11/26 카메라)', 1.0, 1),
     ('off', '전원 끄기', '전원 끄기', '#3a3a3a', '전체 끔 (바로 꺼짐). 다음 블럭 앞에 켜기를 자동으로 넣음', 1.0, 1),
     ('on', '전원 켜기', '전원 켜기', '#4f6b4f', '꺼져 있을 때 켬 (꺼지기 전 상태로 돌아옴). 켜져 있으면 변화 없음', 1.0, 1),
-    ('flash', '빠른 깜빡임', 'FLASH', '#8a3a8a', '빠른 깜빡임: 어둠 -> G -> B 를 0.2초씩, 0.6초마다 되풀이 (11/26 카메라).\n'
+    ('flash', '교차 점멸', 'FLASH', '#8a3a8a', '교차 점멸: 어둠 -> G -> B 를 0.2초씩, 0.6초마다 되풀이 (11/26 카메라).\n'
      '누르면 바로 어둠부터. 다음 블럭이 올 때까지 계속', 0.6, 1),
     ('strobe', '2초 단계 전환', 'STROBE', '#a03a5a', '2.1초마다 딱딱 바뀜: 어둠 -> G -> B -> G -> 양쪽(더 밝게) -> B -> 양쪽, 14.9초마다 되풀이 (11/26 카메라).\n'
      '누르면 바로 어둠부터. 끊는 곳은 단계마다', 14.93, 1),
@@ -79,7 +75,29 @@ CUTS = {
                (12.8, 'B 까지'), (14.93, '양쪽까지')],
 }
 FX = {e[0]: e for e in EFFECTS}
-ALT_KEYS = ('l2', 'blue')           # 교차 점멸이 번갈아 누르는 버튼
+# 프리셋 (12/1 사용자): 점멸기는 신호 하나를 받으면 다음 신호가 올 때까지 그 효과를 계속함
+#   -> 프리셋 = 리모컨 버튼 한 번. 1 = 앰비언트, 2 = 하이라이트, 3 부터는 골라 쓰는 옵션
+#   (버튼, 이름, 쓰임, 설명)
+PRESETS = [
+    ('fade', '페이드', '앰비언트', 'G 서서히 켜짐 -> 양쪽 -> B 만 -> 서서히 어둠, 약 30초마다 저절로 되풀이'),
+    ('flash', '교차점멸', '하이라이트', '어둠 -> G -> B 를 0.2초씩 빠르게 번갈아 깜빡임'),
+    ('smooth', '느린 교차', '옵션', '페이드와 비슷하지만 어둠이 더 길고 양쪽 켜짐이 짧음, 30초마다 되풀이'),
+    ('strobe', '2초 단계 전환', '옵션', '2초마다 딱딱 바뀜: 어둠 -> G -> B -> G -> 양쪽 -> B -> 양쪽, 15초마다 되풀이'),
+    ('both', '전체 켜기', '옵션', '두 묶음 다 켜진 채로 멈춤'),
+    ('l2', 'G 묶음만', '옵션', '한 묶음(G)만 켜진 채로 멈춤'),
+    ('blue', 'B 묶음만', '옵션', '다른 묶음(B)만 켜진 채로 멈춤'),
+    ('orange', 'G 은은히', '옵션', 'G 묶음만 약하게(약 4할) 켜진 채로 멈춤'),
+    ('b2', 'G 희미하게', '옵션', 'G 묶음만 더 약하게(약 2할)'),
+    ('b1', 'G 아주 희미', '옵션', 'G 묶음만 아주 약하게(1할 안)'),
+    ('l1', '전체 어둠', '옵션', '다 꺼진 것처럼 어둠 (전원은 켜진 채)'),
+    ('off', '전원 끄기', '옵션', '전원 끔. 다른 프리셋을 누르면 켜고 그 효과로'),
+]
+PRESET_NUM = {p[0]: i + 1 for i, p in enumerate(PRESETS)}
+
+
+def preset_label(k):
+    i = PRESET_NUM[k] - 1
+    return '%d. %s (%s)' % (i + 1, PRESETS[i][1], PRESETS[i][2])
 # 하이라이트 영상은 앱 폴더 video\ 에 있을 때만 씀 (공개 저장소에는 영상 없음 -> 조명만)
 HAS_VIDEO = os.path.exists(TL.video_path({'video': TL.VIDEO_FILE}))
 
@@ -123,10 +141,6 @@ def lane_levels(blocks, t):
     for b in sorted(blocks, key=lambda b: b['start']):
         if b['start'] > t:
             break
-        if b['fx'] == 'alt':
-            i = min(int((t - b['start']) / max(0.05, b['unit'])), b['n'] - 1)
-            cur = _STEADY[ALT_KEYS[i % 2]]
-            continue
         cur = fx_levels(b['fx'], t - b['start'], cur)
     return cur
 
@@ -184,15 +198,34 @@ def fx_name(k):
 
 # ---------------------------------------------------------------- 저장 · 순서표로 바꾸기
 def default_show():
-    # 기본 (12/1 사용자): 앰비언트 = 서서히 교차(FADE) 되풀이, 하이라이트 = 교차 점멸 1초 간격 30번
+    # 기본 (12/1 사용자): 1. 페이드 = 앰비언트, 2. 교차점멸 = 하이라이트 (30초 뒤 앰비언트로)
     return {'effects': {e[0]: {'unit': e[5], 'min_n': e[6]} for e in EFFECTS},
-            'lanes': {'highlight': [{'fx': 'alt', 'start': 0.0, 'unit': 1.0, 'n': 30, 'end': 1.0,
-                                     'note': '하이라이트: G 묶음과 B 묶음을 1초마다 번갈아 켬 (30초)'}],
-                      'ambient': [{'fx': 'fade', 'start': 0.0, 'unit': 28.0, 'n': 1, 'end': 28.0,
-                                   'note': '앰비언트: 서서히 교차를 28초마다 어둠에서 다시 걸기'}]},
+            'lanes': {'highlight': preset_lane('flash', 'highlight'),
+                      'ambient': preset_lane('fade', 'ambient')},
             'back_to_ambient': True,
             # 폼포 태그 자동 재생: 태그 올림 -> 하이라이트 -> 끝나면 앰비언트 되풀이
             'tag': {'auto': False, 'url': 'ws://localhost:8767', 'min_rssi': None}}
+
+
+HIGHLIGHT_SEC = 30.0
+
+
+def preset_lane(k, lane):
+    """프리셋 하나로 된 줄. 신호는 맨 앞에서 한 번만 감 (점멸기가 다음 신호까지 그 효과를 계속함).
+    하이라이트는 약 30초 동안 블럭을 잡아 두고 끝나면 앰비언트로, 앰비언트는 한 번 보내고 그대로 둠."""
+    e = FX[k]
+    unit = e[5]
+    if lane == 'highlight':
+        n, end = fit_len(k, unit, 1, HIGHLIGHT_SEC)
+    else:
+        n, end = 1, (CUTS[k][-1][0] if k in CUTS else unit)
+    return [{'fx': k, 'start': 0.0, 'unit': unit, 'n': n,
+             'end': end, 'note': '%s: %s' % (preset_label(k), dict((p[0], p[3]) for p in PRESETS)[k])}]
+
+
+def lane_preset(blocks):
+    """줄이 프리셋 하나로만 돼 있으면 그 버튼, 아니면 None (직접 고친 줄)."""
+    return blocks[0]['fx'] if len(blocks) == 1 and blocks[0]['fx'] in PRESET_NUM and blocks[0]['start'] == 0 else None
 
 
 def load_show():
@@ -290,23 +323,19 @@ def compile_lane(blocks, lane):
             steps.append([round(on_t, 2), 'on', '켜기', 1, 0.0])
             t = max(t, on_t + 0.3)
             need_on = False
-        if k == 'alt':
-            for i in range(b['n']):
-                key = ALT_KEYS[i % 2]
-                steps.append([round(max(t, b['start'] + i * b['unit']), 2), key,
-                              '교차 점멸 %d/%d (%s)' % (i + 1, b['n'], fx_name(key)), 1, 0.0])
-        elif k in REPEAT_PRESS:
+        if k in REPEAT_PRESS:
             for i in range(b['n']):
                 steps.append([round(max(t, b['start'] + i * b['unit']), 2), k, '%s %d/%d' % (fx_name(k), i + 1, b['n']), 1, 0.0])
         else:
             steps.append([round(t, 2), k, fx_name(k), 1, 0.0])
-    tl = {'steps': steps, 'loop': lane == 'ambient'}
+    # 앰비언트도 한 번만 보냄: 점멸기가 다음 신호까지 그 효과를 계속 되풀이함 (12/1 사용자)
+    tl = {'steps': steps, 'loop': False}
     if lane == 'highlight' and HAS_VIDEO:
         tl.update(length=round(max(TL.VIDEO_LEN, end), 2), video=TL.VIDEO_FILE, video_at=0.0, now=True)
     elif lane == 'highlight':
         tl.update(length=round(max(1.0, end), 2), now=True)
-    else:
-        tl['length'] = round(max(1.0, end), 2)
+    else:                                   # 앰비언트: 마지막 신호를 보내면 끝 (조명은 그대로 계속)
+        tl['length'] = round(max([1.0] + [s[0] + 0.5 for s in steps]), 2)
     return tl
 
 
@@ -557,7 +586,7 @@ class Timeline(QtWidgets.QWidget):
             fb.setBold(False)
             p.setFont(fb)
             p.setPen(QtGui.QColor('#8c8c8c'))
-            sub = ('영상과 함께' if HAS_VIDEO else '한 번') if k == 'highlight' else '되풀이'
+            sub = ('영상과 함께' if HAS_VIDEO else '끝나면 앰비언트로') if k == 'highlight' else '보내고 그대로'
             p.drawText(QRectF(14, y + LANE_H / 2 + 2, HEAD_W - 18, LANE_H / 2 - 4), Qt.AlignLeft | Qt.AlignTop, sub)
         p.fillRect(QRectF(HEAD_W - 1, 0, 1, H), QtGui.QColor('#0c0c0c'))
         p.end()
@@ -989,7 +1018,7 @@ class Editor(QtWidgets.QWidget):
         tb.addWidget(self.back_box)
         tb.addSpacing(12)
         self.auto_box = QtWidgets.QCheckBox('폼포 태그 자동')
-        self.auto_box.setToolTip('켜 두면: 평소 앰비언트 되풀이, 폼포 태그가 올라오면 하이라이트, 끝나면 다시 앰비언트.\n'
+        self.auto_box.setToolTip('켜 두면: 평소 앰비언트, 폼포 태그가 올라오면 하이라이트, 끝나면 다시 앰비언트.\n'
                                  '하이라이트 도는 중에 올라온 태그는 무시. 브리지 주소는 "리모컨 설정" 창 위쪽')
         self.auto_box.setChecked(bool(self.show_data['tag']['auto']))
         self.auto_box.toggled.connect(self.set_auto)
@@ -1008,6 +1037,39 @@ class Editor(QtWidgets.QWidget):
         rb.setToolTip('보드 포트 연결, 리모컨 신호 배우기·보내기, 기록')
         rb.clicked.connect(lambda: (self.rdlg.show(), self.rdlg.raise_()))
         tb.addWidget(rb)
+
+        # 프리셋 줄: 번호 단추 = 그 효과를 한 번 보냄 (다음 신호까지 그대로), 오른쪽 = 앰비언트·하이라이트로 쓸 것 고르기
+        pre = QtWidgets.QWidget()
+        pre.setObjectName('panel')
+        pb = QtWidgets.QGridLayout(pre)
+        pb.setContentsMargins(10, 4, 10, 6)
+        pb.setHorizontalSpacing(5)
+        pb.setVerticalSpacing(4)
+        plab = QtWidgets.QLabel('프리셋\n(한 번 보내면 그대로)')
+        plab.setObjectName('dim')
+        plab.setToolTip('누르면 그 효과를 줄조명에 한 번 보냄. 점멸기는 다음 신호가 올 때까지 그 효과를 계속함')
+        pb.addWidget(plab, 0, 0, 2, 1)
+        self.preset_btns = {}
+        per = (len(PRESETS) + 1) // 2
+        for i, (k, name, role, desc) in enumerate(PRESETS):
+            b = QtWidgets.QPushButton('%d. %s' % (i + 1, name) + ('' if role == '옵션' else ' (%s)' % role))
+            b.setToolTip('%s\n%s\n\n누르면 한 번 보냄 (다음 신호까지 그대로)' % (preset_label(k), desc))
+            b.setMinimumWidth(92)
+            b.clicked.connect(lambda _=False, k=k: self.send_preset(k))
+            pb.addWidget(b, i // per, 1 + i % per)
+            self.preset_btns[k] = b
+        pb.setColumnStretch(per + 1, 1)
+        self.role_box = {}
+        for row, (lane, cap) in enumerate((('ambient', '앰비언트로 쓸 것'), ('highlight', '하이라이트로 쓸 것'))):
+            pb.addWidget(QtWidgets.QLabel(cap), row, per + 2)
+            cb = QtWidgets.QComboBox()
+            cb.setToolTip('%s 로 쓸 프리셋. 고르면 아래 %s 타임라인이 그 프리셋 하나로 바뀜 (Ctrl+Z 로 되돌림)' % (cap, cap))
+            for k, name, role, desc in PRESETS:
+                cb.addItem(preset_label(k), k)
+            cb.addItem('직접 고친 타임라인', None)
+            cb.activated.connect(lambda i, lane=lane, cb=cb: self.use_preset(lane, cb.itemData(i)))
+            pb.addWidget(cb, row, per + 3)
+            self.role_box[lane] = cb
 
         # 가운데: 영상 + 효과 블럭 / 오른쪽 효과 조절
         left = QtWidgets.QWidget()
@@ -1029,7 +1091,7 @@ class Editor(QtWidgets.QWidget):
         lab.setObjectName('dim')
         pl.addWidget(lab, 0, 0, 2, 1)
         self.tiles = {}
-        per_row = (len(EFFECTS) + 1) // 2
+        per_row = (len(EFFECTS) + 2) // 3          # 세 줄 (노트북 1366 화면에 들어가게)
         for i, e in enumerate(EFFECTS):
             t = Tile(e[0], self.show_data)
             t.picked.connect(self.pick_fx)
@@ -1119,6 +1181,7 @@ class Editor(QtWidgets.QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
         lay.addWidget(top)
+        lay.addWidget(pre)
         lay.addWidget(main, 1)
 
         for seq, fn in (('Space', self.toggle_preview), ('Ctrl+Z', self.undo), ('Ctrl+Y', lambda: self.undo(True)),
@@ -1131,6 +1194,7 @@ class Editor(QtWidgets.QWidget):
         self.timer.start()
         self.pick_fx('fade')
         self.refresh()
+        self.refresh_roles()
         if self.auto_box.isChecked():
             self.set_auto(True)
         else:
@@ -1212,6 +1276,34 @@ class Editor(QtWidgets.QWidget):
         self.tl.update()
         self._hbar()
         self.refresh()
+        self.refresh_roles()
+
+    # ---- 프리셋
+    def refresh_roles(self):
+        for lane, cb in self.role_box.items():
+            k = lane_preset(self.show_data['lanes'][lane])
+            cb.blockSignals(True)
+            cb.setCurrentIndex(cb.findData(k) if k else cb.count() - 1)
+            cb.blockSignals(False)
+
+    def use_preset(self, lane, k):
+        """앰비언트·하이라이트로 쓸 프리셋 고르기 -> 그 줄을 프리셋 하나로 바꿈."""
+        if not k or lane_preset(self.show_data['lanes'][lane]) == k:
+            self.refresh_roles()
+            return
+        self.remember()
+        self.show_data['lanes'][lane] = preset_lane(k, lane)
+        self.tl.select(None)
+        self.edited()
+        self.now_lab.setText('%s = %s' % (dict(LANES)[lane], preset_label(k)))
+
+    def send_preset(self, k):
+        """프리셋 단추: 돌던 것을 멈추고 그 효과를 한 번 보냄 (점멸기가 다음 신호까지 계속함)."""
+        if self.player.current:
+            self.stop()
+        self.send_one(k)
+        if self.bridge.ser is not None:
+            self.now_lab.setText('보냄: %s  - 다음 신호까지 그대로' % preset_label(k))
 
     def effect_edited(self):
         save_show(self.show_data)
@@ -1275,8 +1367,6 @@ class Editor(QtWidgets.QWidget):
             return
         self.single = getattr(self, 'single', 0) + 1
         ticket = self.single
-        if k == 'alt':                      # 교차 점멸은 G 묶음만 하나로 보내 봄
-            k = ALT_KEYS[0]
         if k in ('on', 'off'):
             ok = self.remote.send_action(k, quiet=True)
         else:                               # 전원이 꺼져 있으면 켜기만 받으므로 먼저 켜고 0.3초 뒤 보냄

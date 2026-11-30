@@ -81,7 +81,7 @@ w.tag_settings()
 check('처음엔 자동 꺼짐, 아무것도 안 돎', not w.auto_box.isChecked() and w.player.current is None)
 w.auto_box.setChecked(True)
 pump(1.5)
-check('자동 켜면 앰비언트 되풀이 시작', w.player.current == 'ambient')
+check('자동 켜면 앰비언트 한 번 보냄 (켜기 + 페이드)', sent[-2:] == ['on', 'fade'])
 check('브리지에 붙음', w.tags.ok and len(clients) == 1)
 check('설정이 저장됨', json.load(open(E.SHOW_PATH, encoding='utf-8'))['tag']['auto'] is True)
 
@@ -97,13 +97,14 @@ check('하이라이트 도는 중 다른 태그는 무시 (처음부터 다시 �
 # 하이라이트 끝난 것처럼 시계를 넘김
 w.player.t0 -= w.player.timelines['highlight']['length'] + 1
 w.player.index = len(w.player.flat)
-pump(0.3)
-check('하이라이트 끝나면 앰비언트로', w.player.current == 'ambient')
+n0 = len(sent)
+pump(1.5)
+check('하이라이트 끝나면 앰비언트로 (페이드 한 번)', w.player.current != 'highlight' and 'fade' in sent[n0:])
 
 w.tag_rssi.setValue(-35)
 push({'type': 'tag_on', 'epc': 'E2801170000002110B3C9999', 'rssi': -50})
 pump(0.5)
-check('약한 태그(-50 < -35)는 무시', w.player.current == 'ambient')
+check('약한 태그(-50 < -35)는 무시', w.player.current != 'highlight')
 push({'type': 'tag_on', 'epc': 'E2801170000002110B3C9999', 'rssi': -28})
 pump(0.5)
 check('센 태그(-28)는 하이라이트', w.player.current == 'highlight')
