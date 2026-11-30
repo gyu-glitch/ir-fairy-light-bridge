@@ -984,7 +984,10 @@ class Editor(QtWidgets.QWidget):
         dl.addWidget(self.remote.center, 1)
         self.bridge = self.remote.bridge
         self.bridge.state.connect(lambda ok, t: self.refresh())
-        self.bridge.state.connect(lambda ok, t: self.auto_ambient() if ok else None)
+        self.bridge.checked.connect(lambda ok: self.refresh())
+        self.bridge.checked.connect(lambda ok: self.auto_ambient() if ok else None)
+        self.bridge.acked.connect(self.on_acked)
+        self.ack_text = ''
         self.tags = TAG.TagListener(self)
         self.tags.tagOn.connect(self.on_tag)
         self.tags.linkChanged.connect(lambda ok, t: self.show_tag_state(t))
@@ -1029,10 +1032,13 @@ class Editor(QtWidgets.QWidget):
         tb.addSpacing(12)
         self.now_lab = QtWidgets.QLabel('멈춰 있음')
         self.now_lab.setObjectName('dim')
-        tb.addWidget(self.now_lab, 1)
         self.board_lab = QtWidgets.QLabel()
         self.board_lab.setObjectName('dim')
-        tb.addWidget(self.board_lab)
+        self.board_lab.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        for lab in (self.now_lab, self.board_lab):      # 글이 길어도 창이 노트북 화면보다 넓어지지 않게
+            lab.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
+        tb.addWidget(self.now_lab, 3)
+        tb.addWidget(self.board_lab, 2)
         rb = QtWidgets.QPushButton('리모컨 설정')
         rb.setToolTip('보드 포트 연결, 리모컨 신호 배우기·보내기, 기록')
         rb.clicked.connect(lambda: (self.rdlg.show(), self.rdlg.raise_()))
@@ -1439,11 +1445,34 @@ class Editor(QtWidgets.QWidget):
                     self.tl.clamp()
             self.tl.update()
 
+    def on_acked(self, ok, text):
+        """보낸 신호마다 보드 답: 답이 오면 USB 쪽은 정상, 그래도 줄조명이 그대로면 송신 전구 쪽."""
+        if ok:
+            self.ack_text = '보드가 보낸 신호 %d개' % self.bridge.sent_ok
+        else:
+            self.ack_text = '%s - 신호가 안 나갔을 수 있음' % text
+            self.now_lab.setText(self.ack_text)
+        self.refresh()
+
     def refresh(self):
-        ok = self.bridge.ser is not None
+        br = self.bridge
+        ok = br.ser is not None
         for b in (self.hl_btn, self.amb_btn):
             b.setEnabled(ok)
-        self.board_lab.setText('보드 연결됨' if ok else '보드 연결 안 됨')
+        if not ok:
+            text = '보드 연결 안 됨'
+            self.ack_text = ''
+        elif getattr(br, 'alive', True):
+            text = '보드 연결됨 %s' % getattr(br, 'port', '')
+            if self.ack_text and br.sent_ok:
+                text += ' · 보낸 신호 %d개 확인' % br.sent_ok
+        elif time.monotonic() - getattr(br, 'opened_at', 0) < br.ID_WAIT:
+            text = '%s 열림 · 보드 확인 중' % br.port
+        else:
+            text = '%s 보드 응답 없음' % br.port
+            self.now_lab.setText('%s 는 열렸지만 중계 보드가 답하지 않음 - 리모컨 설정에서 다른 포트를 고르거나 USB 를 다시 꽂으세요' % br.port)
+        self.board_lab.setText(text)
+        self.board_lab.setToolTip(text)
 
     def _hbar(self):
         mx = int(max(0.0, self.tl.content_w() - self.tl.width()))

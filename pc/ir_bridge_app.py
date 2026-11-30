@@ -156,10 +156,18 @@ class Bridge(QtCore.QObject):
     """시리얼 포트 하나. 받은 줄은 line 신호로 내보낸다."""
     line = QtCore.Signal(str)
     state = QtCore.Signal(bool, str)
+    checked = QtCore.Signal(bool)        # 연 포트에서 중계 보드가 답했는지 (True = OK IRBRIDGE 받음)
+    acked = QtCore.Signal(bool, str)     # 보낸 신호 하나: 보드가 '보냈다'고 답함(True) / 답 없음·오류(False)
+    ID_WAIT = 4.0                        # 포트를 열고 이만큼 안에 보드가 답해야 함
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.ser = None
+        self.port = ''
+        self.alive = False               # 보드가 ID 에 답함
+        self.sent_ok = 0                 # 보드가 '보냈다'고 답한 신호 수
+        self.pending = []                # 답을 기다리는 신호 [(보낸 시각, 명령)]
+        self.opened_at = 0.0
         self.buf = b''
         self.timer = QtCore.QTimer(self)
         self.timer.setInterval(20)
@@ -168,15 +176,26 @@ class Bridge(QtCore.QObject):
     def open(self, port):
         self.close()
         try:
-            self.ser = serial.Serial(port, 115200, timeout=0, write_timeout=1)
-        except (serial.SerialException, OSError) as e:
+            s = serial.Serial()
+            s.port, s.baudrate, s.timeout, s.write_timeout = port, 115200, 0, 1
+            # DTR·RTS 를 내린 채로 연다: ESP32 보드의 자동 리셋 회로가 보드를 리셋·다운로드 상태로 붙잡지 않게
+            s.dtr = False
+            s.rts = False
+            s.open()
+            self.ser = s
+        except (serial.SerialException, OSError, ValueError) as e:
             self.ser = None
             self.state.emit(False, '포트를 열지 못했습니다: %s' % e)
             return False
+        self.port, self.alive, self.sent_ok, self.pending = port, False, 0, []
+        self.opened_at = time.monotonic()
         self.buf = b''
         self.timer.start()
         self.state.emit(True, port)
-        QtCore.QTimer.singleShot(1500, lambda: self.send('ID'))    # 보드가 다시 켜질 시간을 준 뒤 확인
+        ser = self.ser
+        for ms in (300, 1500, 3000):     # 보드가 켜지는 중이면 놓칠 수 있어 몇 번 물어봄
+            QtCore.QTimer.singleShot(ms, lambda: self.ser is ser and not self.alive and self.send('ID'))
+        QtCore.QTimer.singleShot(int(self.ID_WAIT * 1000), lambda: self.ser is ser and not self.alive and self.checked.emit(False))
         return True
 
     def close(self):
@@ -187,6 +206,8 @@ class Bridge(QtCore.QObject):
             except (serial.SerialException, OSError):
                 pass
         self.ser = None
+        self.alive = False
+        self.pending = []
         self.state.emit(False, '')
 
     def send(self, text):
@@ -194,15 +215,21 @@ class Bridge(QtCore.QObject):
             return False
         try:
             self.ser.write((text + '\n').encode('ascii'))
-            return True
         except (serial.SerialException, OSError) as e:
             self.state.emit(False, '보내기 실패: %s' % e)
             self.close()
             return False
+        if text.startswith(('SEND', 'RAW')):
+            self.pending.append((time.monotonic(), text))
+        return True
 
     def _poll(self):
         if self.ser is None:
             return
+        now = time.monotonic()
+        while self.pending and now - self.pending[0][0] > 1.5:     # 1.5초 넘게 답이 없으면 안 나간 것
+            _, cmd = self.pending.pop(0)
+            self.acked.emit(False, '보드가 답하지 않음 (%s)' % cmd[:24])
         try:
             data = self.ser.read(4096)
         except (serial.SerialException, OSError) as e:
@@ -215,8 +242,19 @@ class Bridge(QtCore.QObject):
         while b'\n' in self.buf:
             one, self.buf = self.buf.split(b'\n', 1)
             text = one.decode('ascii', 'replace').strip()
-            if text:
-                self.line.emit(text)
+            if not text:
+                continue
+            if text.startswith('OK IRBRIDGE') and not self.alive:
+                self.alive = True
+                self.checked.emit(True)
+            elif text in ('OK SEND', 'OK RAW') and self.pending:
+                self.pending.pop(0)
+                self.sent_ok += 1
+                self.acked.emit(True, text)
+            elif text.startswith('ERR') and self.pending:
+                self.pending.pop(0)
+                self.acked.emit(False, '보드 오류: %s' % text)
+            self.line.emit(text)
 
 
 class TimelineBar(QtWidgets.QWidget):
@@ -727,6 +765,8 @@ class Window(QtWidgets.QWidget):
         self.bridge = Bridge(self)
         self.bridge.line.connect(self.on_line)
         self.bridge.state.connect(self.on_state)
+        self.bridge.checked.connect(self.on_checked)
+        self.bridge.acked.connect(lambda ok, t: None if ok else self.note(t))
 
         top = QtWidgets.QHBoxLayout()
         self.port_box = QtWidgets.QComboBox()
@@ -1039,16 +1079,41 @@ class Window(QtWidgets.QWidget):
         self.hbar.blockSignals(False)
         self.hbar.setVisible(mx > 0)
 
+    USB_SERIAL = ('CH340', 'CH341', 'CH910', 'CH343', 'CP210', 'USB-SERIAL', 'USB SERIAL', 'USB 직렬', 'UART')
+
     def auto_connect(self):
-        """켜질 때 중계 보드(CH340)를 찾아 바로 연결. COM27 은 푸빌라 손 보드라 절대 안 건드림."""
+        """켜질 때 중계 보드를 찾아 연결. USB 시리얼 포트를 하나씩 열어 보드가 답하는 포트에 붙는다.
+        COM27 은 푸빌라 손 보드라 절대 안 건드림. 블루투스 포트는 열 때 오래 걸려 뺌."""
         if self.bridge.ser is not None or os.environ.get('IR_BRIDGE_NO_AUTOCONNECT'):
             return
+        first, rest = [], []
         for i in range(self.port_box.count()):
-            dev = self.port_box.itemData(i)
-            if dev != 'COM27' and 'CH340' in self.port_box.itemText(i).upper():
-                self.port_box.setCurrentIndex(i)
-                self.bridge.open(dev)
+            dev, text = self.port_box.itemData(i), self.port_box.itemText(i).upper()
+            if dev == 'COM27' or 'BLUETOOTH' in text or '블루투스' in text:
+                continue
+            (first if any(k in text for k in self.USB_SERIAL) else rest).append(i)
+        self.auto_queue = first + rest
+        self._auto_next()
+
+    def _auto_next(self):
+        while getattr(self, 'auto_queue', None):
+            i = self.auto_queue.pop(0)
+            self.port_box.setCurrentIndex(i)
+            if self.bridge.open(self.port_box.itemData(i)):
                 return
+        self.auto_queue = None
+
+    def on_checked(self, ok):
+        if ok:
+            self.auto_queue = None
+            self.status.setText('보드 연결됨 (%s)' % self.bridge.port)
+            return
+        port = self.bridge.port
+        if getattr(self, 'auto_queue', None):          # 자동 찾기 중이면 다음 포트로
+            self.bridge.close()
+            self._auto_next()
+            return
+        self.status.setText('%s 는 열렸지만 중계 보드가 답하지 않음 - 다른 포트를 고르거나 보드 USB 를 다시 꽂으세요' % port)
 
     # ---- 포트
     def refresh_ports(self):
@@ -1057,6 +1122,7 @@ class Window(QtWidgets.QWidget):
             self.port_box.addItem('%s  %s' % (p.device, p.description), p.device)
 
     def toggle_connect(self):
+        self.auto_queue = None          # 손으로 고르면 자동 찾기 그만
         if self.bridge.ser is not None:
             self.bridge.close()
         elif self.port_box.currentData():
@@ -1092,8 +1158,7 @@ class Window(QtWidgets.QWidget):
 
     def on_line(self, text):
         if text.startswith('OK IRBRIDGE'):
-            self.status.setText('보드 연결됨')
-            return
+            return                      # 연결 표시는 on_checked 가 함
         if text.startswith('IR '):
             code = parse_ir_line(text)
             if code is None:
